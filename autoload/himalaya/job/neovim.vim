@@ -6,15 +6,19 @@ function! himalaya#job#neovim#start(cmd, on_data) abort
   let s:stderr = []
 
   let cmd = split(a:cmd, ' -- ')
-  let job = jobstart(cmd[0], {
+  let opts = {
   \ 'on_stdout': {_, lines -> s:on_stdout(lines)},
   \ 'on_stderr': {_, lines -> s:on_stderr(lines)},
   \ 'on_exit': {_, exit_code -> s:on_exit(exit_code, a:on_data)},
-  \})
+  \}
 
   if len(cmd) > 1
+    let job = jobstart(['/bin/sh', '-c', cmd[0]], opts)
     call chansend(job, join(cmd[1:], ' -- '))
     call chanclose(job, 'stdin')
+  else
+    let opts.stdin = 'null'
+    let job = jobstart(['/bin/sh', '-c', cmd[0]], opts)
   endif
 endfunction
 
@@ -28,20 +32,21 @@ endfunction
 
 function! s:on_exit(exit_code, callback) abort
   if a:exit_code != 0
-    call s:log_error()
+    let errors = !empty(s:stderr) ? s:stderr : s:stdout
+    if !empty(errors)
+      for line in errors
+        if !empty(line)
+          call himalaya#log#err(line)
+        endif
+      endfor
+    else
+      call himalaya#log#err(printf('Himalaya exited with status %d', a:exit_code))
+    endif
+    redraw
+    return
   endif
 
   call a:callback(s:stdout)
-endfunction
-
-function! s:log_error() abort
-  if !empty(s:stderr)
-    for line in s:stderr
-      call himalaya#log#err(line)
-    endfor
-  endif
-  redraw
-  throw 'CLI error, see :messages for more information'
 endfunction
 
 function! s:compact_lines(lines) abort
@@ -51,7 +56,7 @@ function! s:compact_lines(lines) abort
   while len(lines) > 0 && empty(lines[0])
     let lines = lines[1:]
   endwhile
-  
+
   " removes empty strings at the end
   while len(lines) > 0 && empty(lines[len(lines) - 1])
     let lines = lines[:len(lines) - 2]

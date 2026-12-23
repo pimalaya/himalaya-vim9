@@ -1,7 +1,7 @@
 " Represents the current page being displayed.
 let s:page = 1
 
-" Represents the current folder being selected.
+" Represents the current folder (mailbox) being selected.
 let s:folder = 'INBOX'
 
 function! himalaya#domain#folder#current_page() abort
@@ -23,16 +23,16 @@ function! himalaya#domain#folder#current() abort
 endfunction
 
 function! himalaya#domain#folder#open_picker(on_select_folder) abort
-  let account = himalaya#domain#account#current()
   call himalaya#request#json({
-  \ 'cmd': 'folder list --account %s',
-  \ 'args': [shellescape(account)],
+  \ 'cmd': 'mailbox list %s',
+  \ 'args': [himalaya#domain#account#arg()],
   \ 'msg': 'Listing folders',
   \ 'on_data': {data -> s:open_picker(data, a:on_select_folder)},
   \})
 endfunction
 
 function! s:open_picker(folders, on_select_folder) abort
+  let folders = type(a:folders) == v:t_dict ? get(a:folders, 'mailboxes', []) : a:folders
   if exists('g:himalaya_folder_picker')
     let picker = g:himalaya_folder_picker
   else
@@ -47,7 +47,7 @@ function! s:open_picker(folders, on_select_folder) abort
     endif
   endif
   let select = printf('himalaya#domain#folder#pickers#%s#select', picker)
-  execute printf('call %s(a:on_select_folder, a:folders)', select)
+  call call(select, [a:on_select_folder, folders])
 endfunction
 
 function! himalaya#domain#folder#select() abort
