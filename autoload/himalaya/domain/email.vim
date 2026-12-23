@@ -241,6 +241,32 @@ function! himalaya#domain#email#set_list_envelopes_query() abort
   call himalaya#domain#email#list()
 endfunction
 
+function! s:ensure_write_headers(lines) abort
+  let lines = copy(a:lines)
+  let header_end = index(lines, '')
+  if header_end == -1
+    let header_end = len(lines)
+  endif
+  let headers = header_end > 0 ? lines[:header_end - 1] : []
+  let missing = []
+  for name in ['From', 'To', 'Subject']
+    let found = 0
+    for line in headers
+      if line =~? '^' . name . ':'
+        let found = 1
+        break
+      endif
+    endfor
+    if !found
+      call add(missing, name . ': ')
+    endif
+  endfor
+  if !empty(missing)
+    call extend(lines, missing, 0)
+  endif
+  return lines
+endfunction
+
 function! s:write(msg, email) abort
   let bufname = printf('Himalaya %s', a:msg)
   if a:msg == 'write'
@@ -253,13 +279,24 @@ function! s:write(msg, email) abort
   endif
   setlocal modifiable
   silent %delete _
-  let lines = s:to_lines(a:email)
+  let lines = s:ensure_write_headers(s:to_lines(a:email))
   if !empty(lines)
     call setline(1, lines)
   endif
   setlocal filetype=himalaya-email-writing
   let &modified = 0
-  call cursor(line('$'), 1)
+  if a:msg ==# 'write'
+    let to_lnum = 1
+    for lnum in range(1, line('$'))
+      if getline(lnum) =~? '^To:'
+        let to_lnum = lnum
+        break
+      endif
+    endfor
+    call cursor(to_lnum, 1)
+  else
+    call cursor(line('$'), 1)
+  endif
 endfunction
 
 function! himalaya#domain#email#complete_contact(findstart, base) abort
